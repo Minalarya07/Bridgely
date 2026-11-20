@@ -1,0 +1,9 @@
+# Core dependencies (Sprints 0-3). Python 3.10 or 3.11 recommended.
+# mediapipe brings its own OpenCV (cv2), so don't install opencv-python separately.
+numpy<2
+mediapipe==0.10.14
+torch
+scikit-learn
+matplotlib
+gTTS
+pyttsx3
