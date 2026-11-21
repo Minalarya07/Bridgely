@@ -6,3 +6,8 @@ __pycache__/
 *.mov
 *.avi
 venv311/
+asl_live/reference/*.tflite
+asl_live/reference/*.onnx
+asl_live/reference/*.h5
+asl_live/reference/*.keras
+asl_live/reference/samples/

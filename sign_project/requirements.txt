@@ -7,3 +7,10 @@ scikit-learn
 matplotlib
 gTTS
 pyttsx3
+
+# Offline ASL inference in asl_live/ (Sprint A).
+# tensorflow 2.19.0 ships Keras 3 and works with the numpy<2 and
+# protobuf 4.25.9 pins that mediapipe 0.10.14 needs.
+tensorflow==2.19.0
+# pyarrow must stay < 20: pyarrow 20+ refuses to import with numpy 1.26.
+pyarrow==19.0.0
