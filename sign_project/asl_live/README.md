@@ -1,4 +1,4 @@
-# asl_live — offline ASL word recognition (Sprint A)
+# asl_live — offline ASL word recognition and webcam capture
 
 Loads the pre-trained 250-word `Transformer_Model_ASL` and runs it on landmark
 sequences. **No training happens here.**
@@ -12,6 +12,31 @@ sequences. **No training happens here.**
 | `model_def.py` | The notebook architecture: `Preprocess`, `SmartMasking`, `ECA`, `LateDropout`, `CausalDWConv1D`, attention, `Conv1DBlock`, `TransformerBlock`, `SignLanguageTransformer`. |
 | `predict.py` | Public API: `predict_sequence(raw)` -> 250 probabilities, `top_k(probs, k)`. |
 | `test_golden.py` | Runs the 60 sample parquet files and prints top-1 / top-5 accuracy. |
+
+## Sprint B: webcam capture and measurement
+
+These files do **not** train anything. They capture raw webcam landmarks,
+measure the three unknown conventions, and save the winning settings.
+
+| File | Purpose |
+| --- | --- |
+| `dataset_stats.py` | Measures training sequence length, face width/height ratio and hand presence from the golden samples. Writes `dataset_stats.json`. |
+| `capture.py` | `WebcamLandmarks.process(frame_bgr)` -> `[543, 3]`; `apply_live_transforms()` applies `MIRROR_X`, `SWAP_HANDS`, `X_SCALE`, `FRAME_STRIDE` from `config.py`; preview drawing helpers. |
+| `diagnose_live.py` | Asks for a word, measures your webcam face ratio/fps, records raw clips on SPACE, then scores the 24 setting combinations on the clip. |
+| `settings_summary.py` | Re-scores every saved clip, ranks all combinations, writes `live_settings.json` (loaded by `config.py`). |
+
+Commands (from the project root):
+
+```powershell
+.\.venv311\Scripts\python.exe -m asl_live.dataset_stats
+.\.venv311\Scripts\python.exe -m asl_live.diagnose_live
+.\.venv311\Scripts\python.exe -m asl_live.settings_summary
+```
+
+Raw clips go to `asl_live/clips/<word>_<n>.npy`. The diagnosis grid covers
+mirroring, hand swapping, frame stride and two x-scales; `settings_summary.py`
+picks the winner by mean rank of the intended word and top-1 accuracy. Restart
+the script after `settings_summary.py` writes `live_settings.json`.
 
 ## Input contract
 

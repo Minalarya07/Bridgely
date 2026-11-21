@@ -1,0 +1,28 @@
+{
+  "MIRROR_X": true,
+  "SWAP_HANDS": true,
+  "X_SCALE": 1.0,
+  "FRAME_STRIDE": 1,
+  "mean_rank": 6.536231884057971,
+  "top1_accuracy": 0.42028985507246375,
+  "num_clips": 69,
+  "words": [
+    "hello",
+    "no",
+    "thankyou",
+    "water",
+    "yes"
+  ],
+  "effective_fps": 4.5,
+  "close_combinations": [
+    {
+      "MIRROR_X": true,
+      "SWAP_HANDS": true,
+      "FRAME_STRIDE": 1,
+      "X_SCALE": 2.3238400391592036,
+      "mean_rank": 6.536231884057971,
+      "top1_accuracy": 0.42028985507246375
+    }
+  ],
+  "created": "2026-11-21T15:57:14"
+}
