@@ -79,3 +79,33 @@ try:
     FRAME_STRIDE = max(1, _saved_stride)
 except (TypeError, ValueError):
     pass
+
+
+# ---------------------------------------------------------------------------
+# Sprint D: live sign-to-text subtitle app (python -m asl_live.live_app)
+# ---------------------------------------------------------------------------
+# Only these words are shown on screen, even though the model knows 250.
+DEMO_VOCAB = ("hello", "thankyou", "yes", "no", "water")
+
+# A prediction is shown only when its probability reaches this value.
+# Start at 0.35. Raise it if wrong words appear; lower it if correct signs
+# are rejected. Live webcam top-1 is often only 0.3-0.6.
+CONFIDENCE_THRESHOLD = 0.35
+
+# Sign start/end detection. Movement is the mean 2-D landmark displacement
+# of one hand between two processed frames, in normalised 0-1 units.
+# Tune this first: raise it if still hands start signs, lower it if slow or
+# small signs are missed.
+SIGN_MOVEMENT_THRESHOLD = 0.015
+# A sign ends after the hands have been absent or still for this long.
+SIGN_STILL_SECONDS = 0.4
+# Segments outside this duration are ignored (a tap, or a whole sentence).
+SIGN_MIN_SECONDS = 0.25
+SIGN_MAX_SECONDS = 3.0
+
+# Do not append the same word twice inside this window (seconds).
+DUPLICATE_WINDOW_SECONDS = 1.5
+# Number of words kept in the on-screen history line.
+HISTORY_WORDS = 8
+# Frames used to compute the displayed live fps.
+LIVE_FPS_WINDOW = 30

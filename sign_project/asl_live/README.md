@@ -56,6 +56,29 @@ interpolates a clip onto a uniform `RESAMPLE_FPS` (~30 fps) timeline before the
 stride and per-frame transforms. A coordinate that is NaN in the frames used
 for a blend stays NaN, so a missing hand is never invented.
 
+## Sprint D: live sign-to-text subtitles
+
+`live_app.py` turns the webcam into a subtitle feed. It runs Holistic on every
+frame, starts a sign when a hand is visible and moving, and ends it after the
+hands are absent or still for `SIGN_STILL_SECONDS`. Finished segments go through
+the same `apply_live_transforms()` + `predict_sequence()` path as
+`settings_summary.py`, using the saved `live_settings.json` values.
+
+A word is shown only if it is in `DEMO_VOCAB` and its probability reaches
+`CONFIDENCE_THRESHOLD`. The screen shows the current word large at the bottom,
+the last `HISTORY_WORDS` words above it, the status (`waiting` / `signing` /
+`processing`) and the live fps. `Q` quits, `C` clears the history, `D` toggles a
+top-3 debug overlay. The same word is not appended twice within
+`DUPLICATE_WINDOW_SECONDS`.
+
+```powershell
+.\.venv311\Scripts\python.exe -m asl_live.live_app
+```
+
+All Sprint D thresholds live in `config.py`. If detection misbehaves, tune
+`SIGN_MOVEMENT_THRESHOLD` first, then `SIGN_STILL_SECONDS`; use
+`CONFIDENCE_THRESHOLD` to trade missed words against false ones.
+
 ## Input contract
 
 `predict_sequence` takes one raw sequence:
