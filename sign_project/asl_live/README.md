@@ -65,11 +65,11 @@ the same `apply_live_transforms()` + `predict_sequence()` path as
 `settings_summary.py`, using the saved `live_settings.json` values.
 
 A word is shown only if it is in `DEMO_VOCAB` and its probability reaches
-`CONFIDENCE_THRESHOLD`. The screen shows the current word large at the bottom,
-the last `HISTORY_WORDS` words above it, the status (`waiting` / `signing` /
-`processing`) and the live fps. `Q` quits, `C` clears the history, `D` toggles a
-top-3 debug overlay. The same word is not appended twice within
-`DUPLICATE_WINDOW_SECONDS`.
+`CONFIDENCE_THRESHOLD`. The screen shows the raw words on a small line, the
+status (`waiting` / `signing` / `processing`) and the live fps; Sprint E adds
+the smoothed sentence as the main subtitle. `Q` quits, `C` clears the
+history, `D` toggles a top-3 debug overlay. The same word is not appended twice
+within `DUPLICATE_WINDOW_SECONDS`.
 
 ```powershell
 .\.venv311\Scripts\python.exe -m asl_live.live_app
@@ -78,6 +78,25 @@ top-3 debug overlay. The same word is not appended twice within
 All Sprint D thresholds live in `config.py`. If detection misbehaves, tune
 `SIGN_MOVEMENT_THRESHOLD` first, then `SIGN_STILL_SECONDS`; use
 `CONFIDENCE_THRESHOLD` to trade missed words against false ones.
+
+## Sprint E: rule-based grammar smoothing
+
+`smoothing.py` turns the accepted words into one readable sentence. It is pure
+rule-based code (no LLM, no network, no camera): drop consecutive duplicates,
+replace known word tuples with `PHRASES`, then join, capitalise and end with
+`.`, `?` or `!`. `live_app.py` finalises the current sentence after
+`SENTENCE_PAUSE_SECONDS` (2.5 s) without a new word, shows the raw words on the
+small line and the smoothed sentence as the main subtitle. `C` clears both.
+
+```powershell
+.\.venv311\Scripts\python.exe -m asl_live.test_smoothing
+```
+
+The five starter phrases in `config.py` cover `DEMO_VOCAB`, including the
+multi-word `("yes", "water") -> "Yes, water please"`. To add more, add a
+lowercase tuple to `PHRASES`; the longest tuple wins. For example:
+`("water", "help"): "I need water"` (also add `"help"` to `DEMO_VOCAB` so the
+word is accepted by the live app).
 
 ## Input contract
 

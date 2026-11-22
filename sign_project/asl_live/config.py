@@ -92,6 +92,38 @@ DEMO_VOCAB = ("hello", "thankyou", "yes", "no", "water")
 # are rejected. Live webcam top-1 is often only 0.3-0.6.
 CONFIDENCE_THRESHOLD = 0.35
 
+# ---------------------------------------------------------------------------
+# Sprint F: live accuracy decision logic (Checkpoint 1)
+# ---------------------------------------------------------------------------
+# When True, the live decision uses only the DEMO_VOCAB probabilities,
+# renormalised to sum to 1, instead of the raw 250-word distribution. This is
+# why small-vocab signs stuck at ~0.3 raw can still be accepted: the
+# renormalised share inside the demo vocab is much higher.
+RESTRICT_TO_VOCAB = True
+
+# A sign is accepted only if top1 - top2 >= this margin (same probability
+# space as the decision: renormalised vocab probs when RESTRICT_TO_VOCAB is
+# True, raw 250-word probs otherwise). Start at 0.15: raise it to reject
+# unsure signs, lower it if correct signs are rejected as "unsure".
+MARGIN_THRESHOLD = 0.15
+
+# Per-word minimum confidence, falling back to CONFIDENCE_THRESHOLD for words
+# not listed here. Keys are lowercase model labels. Example:
+# PER_WORD_THRESHOLDS = {"thankyou": 0.50, "yes": 0.30}
+PER_WORD_THRESHOLDS = {}
+
+# ---------------------------------------------------------------------------
+# Sprint F Checkpoint 2: few-shot calibration (python -m asl_live.calibrate)
+# ---------------------------------------------------------------------------
+# When True, the restricted vocab distribution is blended with how similar
+# the full 250-word output is to your own per-word prototypes (mean output
+# vectors saved by calibrate.py). Off until eval_vocab shows it helps.
+USE_PROTOTYPES = False
+# Blend weight: 0.0 = model only, 1.0 = prototypes only. Start at 0.5.
+PROTOTYPE_WEIGHT = 0.5
+# Mean per-word output vectors, one 250-float list per DEMO_VOCAB word.
+PROTOTYPES_PATH = ASL_LIVE_DIR / "prototypes.json"
+
 # Sign start/end detection. Movement is the mean 2-D landmark displacement
 # of one hand between two processed frames, in normalised 0-1 units.
 # Tune this first: raise it if still hands start signs, lower it if slow or
@@ -109,3 +141,24 @@ DUPLICATE_WINDOW_SECONDS = 1.5
 HISTORY_WORDS = 8
 # Frames used to compute the displayed live fps.
 LIVE_FPS_WINDOW = 30
+
+
+# ---------------------------------------------------------------------------
+# Sprint E: rule-based grammar smoothing (python -m asl_live.test_smoothing)
+# ---------------------------------------------------------------------------
+# A gap this long between accepted words finalises the current sentence.
+SENTENCE_PAUSE_SECONDS = 2.5
+
+# Sign-word tuples -> natural English. Keys use the lowercase model labels
+# (for example "thankyou", not "thank you"). The longest matching tuple wins,
+# so multi-word phrases are safe to add.
+PHRASES = {
+    ("hello",): "Hello",
+    ("thankyou",): "Thank you",
+    ("yes",): "Yes",
+    ("no",): "No",
+    ("yes", "water"): "Yes, water please",
+    # To add a phrase, add another tuple here. For example (this also needs
+    # "help" added to DEMO_VOCAB above, because live_app filters predictions):
+    # ("water", "help"): "I need water",
+}

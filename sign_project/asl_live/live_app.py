@@ -1,4 +1,4 @@
-"""Sprint D: live sign-to-text subtitles from the webcam.
+"""Sprint D/E: live sign-to-text subtitles from the webcam.
 
 Nothing is trained here. The loop:
   1. reads webcam frames (the preview is mirrored, MediaPipe gets the raw frame),
@@ -8,9 +8,11 @@ Nothing is trained here. The loop:
   4. applies the saved live settings (mirror, swap, stride, scale, resample)
      and runs predict_sequence() on the finished segment,
   5. shows the word only if it is in DEMO_VOCAB and reaches
-     CONFIDENCE_THRESHOLD.
+     CONFIDENCE_THRESHOLD,
+  6. builds a sentence from the accepted words and smooths it with
+     asl_live/smoothing.py (rule-based, no LLM or network).
 
-Keys: Q quit, C clear history, D toggle the debug top-3 overlay.
+Keys: Q quit, C clear the sentence/history, D toggle the debug top-3 overlay.
 
 Usage (from the project root):
     .\\venv311\\Scripts\\python.exe -m asl_live.live_app
@@ -42,10 +44,75 @@ from asl_live.capture import (
     draw_text,
     open_camera,
 )
+from asl_live.labels import WORD_TO_INDEX
 from asl_live.predict import predict_sequence, top_k
+from asl_live.smoothing import smooth
 
 WINDOW = "ASL live subtitles (preview mirrored)"
 ESC = 27
+
+
+# ---------------------------------------------------------------------------
+# Sprint F: decision logic (shared with eval_vocab.py, which mirrors it)
+# ---------------------------------------------------------------------------
+def _vocab_words():
+    """DEMO_VOCAB entries that exist in the 250-word label map, in order."""
+    return [w for w in config.DEMO_VOCAB if w in WORD_TO_INDEX]
+
+
+def _blended(probs, words, sub):
+    """Blend the restricted distribution with prototypes when enabled.
+
+    Imported lazily so the webcam loop starts even if calibrate.py ever
+    grows heavier imports; calibrate.py itself never imports live_app.
+    """
+    if not config.USE_PROTOTYPES:
+        return sub
+    from asl_live.calibrate import blend_with_prototypes
+    return blend_with_prototypes(probs, words, sub)
+
+
+def decide_word(probs):
+    """Decide one word from a 250-word probability vector.
+
+    When RESTRICT_TO_VOCAB is True, only the DEMO_VOCAB entries are kept and
+    renormalised to sum to 1; when USE_PROTOTYPES is also True that
+    distribution is blended with the cosine similarity to your calibrated
+    prototypes (see calibrate.py). The returned top-3 and margin live in the
+    final decision space. Otherwise the raw 250-word distribution is used.
+
+    Returns (word, prob, margin, threshold, accepted, top3) where top3 is the
+    list shown in the debug overlay, margin is top1 - top2, threshold is the
+    per-word (or fallback) confidence cut-off, and accepted is True only if
+    the word passes the confidence cut-off, the margin cut-off (and, when
+    unrestricted, membership in DEMO_VOCAB).
+    """
+    top3_full = top_k(np.asarray(probs, dtype=np.float64), k=3)
+    if config.RESTRICT_TO_VOCAB:
+        words = _vocab_words()
+        idx = [WORD_TO_INDEX[w] for w in words]
+        sub = np.asarray(probs, dtype=np.float64)[idx]
+        total = float(sub.sum())
+        # Softmax outputs are strictly positive, so total > 0 in practice.
+        if total > 0:
+            sub = sub / total
+        sub = _blended(probs, words, sub)
+        order = np.argsort(sub)[::-1]
+        top3 = [(words[i], float(sub[i])) for i in order[:3]]
+        word, prob = top3[0]
+        margin = float(sub[order[0]] - sub[order[1]]) if len(order) >= 2 else prob
+    else:
+        top3 = [(w, float(p)) for w, p in top3_full]
+        word, prob = top3[0]
+        margin = float(top3[0][1] - top3[1][1]) if len(top3) >= 2 else prob
+
+    threshold = float(
+        config.PER_WORD_THRESHOLDS.get(word, config.CONFIDENCE_THRESHOLD)
+    )
+    accepted = prob >= threshold and margin >= config.MARGIN_THRESHOLD
+    if not config.RESTRICT_TO_VOCAB and word not in config.DEMO_VOCAB:
+        accepted = False
+    return word, prob, margin, threshold, accepted, top3
 
 
 # ---------------------------------------------------------------------------
@@ -162,7 +229,7 @@ def _centered_text(frame, text, y, scale, color, thickness=2):
     return frame
 
 
-def render(frame, raw, status, fps, history, current_word, top3, debug,
+def render(frame, raw, status, fps, history, subtitle, top3, debug,
            center=None):
     """Build one preview image: landmarks, mirrored, then the text overlay."""
     canvas = frame.copy()
@@ -182,10 +249,10 @@ def render(frame, raw, status, fps, history, current_word, top3, debug,
 
     height = canvas.shape[0]
     if history:
-        _centered_text(canvas, " ".join(history), height - 95, 0.7,
+        _centered_text(canvas, "raw: " + " ".join(history), height - 95, 0.7,
                        (200, 255, 200))
-    if current_word:
-        _centered_text(canvas, current_word, height - 25, 1.8,
+    if subtitle:
+        _centered_text(canvas, subtitle, height - 25, 1.4,
                        (255, 255, 255), thickness=3)
     if center:
         draw_centered_text(canvas, center, scale=1.2)
@@ -205,21 +272,36 @@ def live_fps(times):
 # ---------------------------------------------------------------------------
 def main():
     print("=" * 70)
-    print("Sprint D: live ASL subtitles")
+    print("Sprint D/E: live ASL subtitles with grammar smoothing")
     print("Preview is mirrored for you; MediaPipe receives the unmirrored frame.")
     print(f"Settings: MIRROR_X={config.MIRROR_X} SWAP_HANDS={config.SWAP_HANDS} "
           f"X_SCALE={config.X_SCALE:.3f} FRAME_STRIDE={config.FRAME_STRIDE} "
           f"RESAMPLE={config.RESAMPLE}")
     print(f"Vocabulary: {', '.join(config.DEMO_VOCAB)} | "
-          f"confidence >= {config.CONFIDENCE_THRESHOLD:.2f}")
+          f"confidence >= {config.CONFIDENCE_THRESHOLD:.2f} "
+          f"(per-word: {config.PER_WORD_THRESHOLDS or 'none'})")
+    print(f"Decision: RESTRICT_TO_VOCAB={config.RESTRICT_TO_VOCAB} "
+          f"MARGIN_THRESHOLD={config.MARGIN_THRESHOLD:.2f}")
+    if config.USE_PROTOTYPES:
+        from asl_live.calibrate import load_prototypes
+        have = sorted(load_prototypes())
+        print(f"Prototypes: ON (weight {config.PROTOTYPE_WEIGHT:.2f}, "
+              f"{len(have)} loaded: {', '.join(have) or 'none'}); "
+              f"missing file falls back to model-only")
+    else:
+        print("Prototypes: OFF (set USE_PROTOTYPES=True after calibrate + "
+              "eval_vocab show it helps)")
+    print(f"Sentence pause: {config.SENTENCE_PAUSE_SECONDS:.1f} s | "
+          f"phrases: {len(config.PHRASES)}")
     print("=" * 70)
 
     cap = open_camera()
     landmarks = WebcamLandmarks()
     segmenter = SignSegmenter()
 
-    history = deque(maxlen=config.HISTORY_WORDS)
-    current_word = None
+    history = deque(maxlen=config.HISTORY_WORDS)  # raw words, small line
+    sentence = []                                 # words in this sentence
+    final_text = ""                               # last finalised sentence
     last_word = None
     last_word_time = 0.0
     top3 = []
@@ -238,6 +320,12 @@ def main():
             frame_times.append(now)
             fps = live_fps(frame_times)
 
+            # A long pause finalises the sentence being built.
+            if sentence and now - last_word_time >= config.SENTENCE_PAUSE_SECONDS:
+                final_text = smooth(sentence)
+                sentence.clear()
+            subtitle = smooth(sentence) if sentence else final_text
+
             segment = segmenter.update(now, raw)
             status = "signing" if segmenter.signing else "waiting"
 
@@ -245,7 +333,7 @@ def main():
                 # Show the state before the (blocking) model call.
                 status = "processing"
                 cv2.imshow(WINDOW, render(
-                    frame, raw, status, fps, history, current_word, top3,
+                    frame, raw, status, fps, history, subtitle, top3,
                     debug, center="processing...",
                 ))
                 cv2.waitKey(1)
@@ -255,11 +343,10 @@ def main():
                     # Same transforms and resampling as settings_summary.py.
                     seq = apply_live_transforms(seg_raw, timestamps=seg_times)
                     probs = predict_sequence(seq)
-                    top3 = top_k(probs, k=3)
-                    word, prob = top3[0]
-
-                    confident = prob >= config.CONFIDENCE_THRESHOLD
-                    if word in config.DEMO_VOCAB and confident:
+                    word, prob, margin, threshold, accepted, top3 = (
+                        decide_word(probs)
+                    )
+                    if accepted:
                         accepted_at = time.monotonic()
                         is_duplicate = (
                             word == last_word
@@ -267,17 +354,24 @@ def main():
                             < config.DUPLICATE_WINDOW_SECONDS
                         )
                         if not is_duplicate:
+                            # A long gap before this word also starts a new
+                            # sentence (the timer above may have done it).
+                            if (sentence and accepted_at - last_word_time
+                                    >= config.SENTENCE_PAUSE_SECONDS):
+                                final_text = smooth(sentence)
+                                sentence.clear()
+                            sentence.append(word)
                             history.append(word)
-                            current_word = word
                             last_word = word
                             last_word_time = accepted_at
                 except Exception as exc:
                     print(f"Could not score segment: {exc}")
 
+                subtitle = smooth(sentence) if sentence else final_text
                 status = "signing" if segmenter.signing else "waiting"
 
             cv2.imshow(WINDOW, render(
-                frame, raw, status, fps, history, current_word, top3, debug,
+                frame, raw, status, fps, history, subtitle, top3, debug,
             ))
             key = cv2.waitKey(1) & 0xFF
 
@@ -285,8 +379,10 @@ def main():
                 break
             if key == ord("c"):
                 history.clear()
-                current_word = None
+                sentence.clear()
+                final_text = ""
                 last_word = None
+                last_word_time = 0.0
             elif key == ord("d"):
                 debug = not debug
 
