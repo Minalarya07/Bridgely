@@ -11,3 +11,5 @@ asl_live/reference/*.onnx
 asl_live/reference/*.h5
 asl_live/reference/*.keras
 asl_live/reference/samples/
+asl_live/clips_old/
+asl_live/clips/*_t.npy

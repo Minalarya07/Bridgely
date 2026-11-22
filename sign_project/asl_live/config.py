@@ -4,7 +4,7 @@ The reference folder is read-only. Everything here only points at it.
 Camera, recording and live-transform settings also live here, so the capture
 and diagnosis code never hard-codes them.
 
-live_settings.json is written by settings_summary.py. If it exists, its four
+live_settings.json is written by settings_summary.py. If it exists, its
 transform options override the defaults below the next time Python imports
 this module (i.e. when you restart a script).
 """
@@ -28,23 +28,28 @@ LIVE_MEASUREMENTS_PATH = ASL_LIVE_DIR / "live_measurements.json"
 LIVE_SETTINGS_PATH = ASL_LIVE_DIR / "live_settings.json"
 
 # Webcam. Frames are NOT mirrored before MediaPipe; only the preview is flipped.
+# 640x480 + Holistic model_complexity=0 are the Sprint C speed settings.
 CAMERA_INDEX = 0
-CAMERA_WIDTH = 1280
-CAMERA_HEIGHT = 720
+CAMERA_WIDTH = 640
+CAMERA_HEIGHT = 480
 TARGET_FPS = 30
+HOLISTIC_MODEL_COMPLEXITY = 0
 
 # Recording windows (seconds).
 COUNTDOWN_SECONDS = 3
 RECORD_SECONDS = 3.0
 FACE_RATIO_SECONDS = 2.0
+PROFILE_SECONDS = 5.0
 
-# Live transform defaults. These four are the values that settings_summary.py
-# can learn from the recorded clips. "Do not hard-code" means: read them from
-# here (or pass them explicitly), never write the numbers into the loops.
+# Live transform defaults. These five values can be learned from the clips.
+# "Do not hard-code" means: read them from here (or pass them explicitly),
+# never write the numbers into the loops.
 MIRROR_X = False          # x -> 1 - x
 SWAP_HANDS = False        # swap left-hand and right-hand landmark blocks
 X_SCALE = 1.0             # x -> 0.5 + (x - 0.5) * X_SCALE
 FRAME_STRIDE = 1          # keep every Nth frame
+RESAMPLE = False          # interpolate onto a uniform RESAMPLE_FPS timeline
+RESAMPLE_FPS = 30.0       # target rate for resampling (training clips ~30 fps)
 
 
 def _read_live_settings(path):
@@ -64,6 +69,8 @@ if isinstance(_SAVED.get("MIRROR_X"), bool):
     MIRROR_X = _SAVED["MIRROR_X"]
 if isinstance(_SAVED.get("SWAP_HANDS"), bool):
     SWAP_HANDS = _SAVED["SWAP_HANDS"]
+if isinstance(_SAVED.get("RESAMPLE"), bool):
+    RESAMPLE = _SAVED["RESAMPLE"]
 try:
     _saved_scale = float(_SAVED.get("X_SCALE", X_SCALE))
     if math.isfinite(_saved_scale) and _saved_scale > 0:

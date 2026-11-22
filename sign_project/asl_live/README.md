@@ -21,22 +21,40 @@ measure the three unknown conventions, and save the winning settings.
 | File | Purpose |
 | --- | --- |
 | `dataset_stats.py` | Measures training sequence length, face width/height ratio and hand presence from the golden samples. Writes `dataset_stats.json`. |
-| `capture.py` | `WebcamLandmarks.process(frame_bgr)` -> `[543, 3]`; `apply_live_transforms()` applies `MIRROR_X`, `SWAP_HANDS`, `X_SCALE`, `FRAME_STRIDE` from `config.py`; preview drawing helpers. |
-| `diagnose_live.py` | Asks for a word, measures your webcam face ratio/fps, records raw clips on SPACE, then scores the 24 setting combinations on the clip. |
-| `settings_summary.py` | Re-scores every saved clip, ranks all combinations, writes `live_settings.json` (loaded by `config.py`). |
+| `capture.py` | `WebcamLandmarks.process(frame_bgr)` -> `[543, 3]`; `apply_live_transforms()` applies `MIRROR_X`, `SWAP_HANDS`, `X_SCALE`, `FRAME_STRIDE`, `RESAMPLE` from `config.py`; `python -m asl_live.capture` profiles the live loop. |
+| `diagnose_live.py` | Asks for a word, measures your webcam face ratio/fps, records raw clips + timestamps on SPACE, then scores the 48 setting combinations on the clip. |
+| `settings_summary.py` | Re-scores every saved clip, ranks all combinations, prints per-word mean rank/top-1, writes `live_settings.json` (loaded by `config.py`). |
 
 Commands (from the project root):
 
 ```powershell
 .\.venv311\Scripts\python.exe -m asl_live.dataset_stats
+.\.venv311\Scripts\python.exe -m asl_live.capture
 .\.venv311\Scripts\python.exe -m asl_live.diagnose_live
 .\.venv311\Scripts\python.exe -m asl_live.settings_summary
 ```
 
-Raw clips go to `asl_live/clips/<word>_<n>.npy`. The diagnosis grid covers
-mirroring, hand swapping, frame stride and two x-scales; `settings_summary.py`
-picks the winner by mean rank of the intended word and top-1 accuracy. Restart
-the script after `settings_summary.py` writes `live_settings.json`.
+Raw clips go to `asl_live/clips/<word>_<n>.npy`, with the capture time of every
+frame in the matching `<word>_<n>_t.npy` (seconds since the first frame).
+Old clips without a timestamp sidecar still load and score; only resampling is
+skipped for them. The diagnosis grid covers mirroring, hand swapping, frame
+stride, resampling on/off and two x-scales; `settings_summary.py` picks the
+winner by mean rank of the intended word and top-1 accuracy, and prints the same
+numbers per word. Restart the script after `settings_summary.py` writes
+`live_settings.json`.
+
+## Sprint C: frame-rate profiling and resampling
+
+The live loop was limited by MediaPipe Holistic, not by the camera or the
+transforms. `python -m asl_live.capture` prints per-frame timings for camera
+read, Holistic, `apply_live_transforms` and the preview, plus the measured fps.
+Sprint C uses 640x480 frames and `model_complexity=0`; both are set in
+`config.py` (`CAMERA_WIDTH`, `CAMERA_HEIGHT`, `HOLISTIC_MODEL_COMPLEXITY`).
+
+`apply_live_transforms(..., timestamps=..., resample=True)` linearly
+interpolates a clip onto a uniform `RESAMPLE_FPS` (~30 fps) timeline before the
+stride and per-frame transforms. A coordinate that is NaN in the frames used
+for a blend stays NaN, so a missing hand is never invented.
 
 ## Input contract
 

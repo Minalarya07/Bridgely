@@ -3,9 +3,10 @@
   "SWAP_HANDS": true,
   "X_SCALE": 1.0,
   "FRAME_STRIDE": 1,
-  "mean_rank": 6.536231884057971,
-  "top1_accuracy": 0.42028985507246375,
-  "num_clips": 69,
+  "RESAMPLE": false,
+  "mean_rank": 5.989690721649485,
+  "top1_accuracy": 0.4536082474226804,
+  "num_clips": 97,
   "words": [
     "hello",
     "no",
@@ -13,16 +14,80 @@
     "water",
     "yes"
   ],
-  "effective_fps": 4.5,
+  "per_word": {
+    "hello": {
+      "num_clips": 13,
+      "mean_rank": 2.0,
+      "top1_accuracy": 0.7692307692307693
+    },
+    "no": {
+      "num_clips": 15,
+      "mean_rank": 1.0666666666666667,
+      "top1_accuracy": 0.9333333333333333
+    },
+    "thankyou": {
+      "num_clips": 30,
+      "mean_rank": 10.166666666666666,
+      "top1_accuracy": 0.06666666666666667
+    },
+    "water": {
+      "num_clips": 21,
+      "mean_rank": 9.333333333333334,
+      "top1_accuracy": 0.5714285714285714
+    },
+    "yes": {
+      "num_clips": 18,
+      "mean_rank": 2.111111111111111,
+      "top1_accuracy": 0.3333333333333333
+    }
+  },
+  "effective_fps": 10.912698412680768,
   "close_combinations": [
     {
       "MIRROR_X": true,
       "SWAP_HANDS": true,
       "FRAME_STRIDE": 1,
-      "X_SCALE": 2.3238400391592036,
-      "mean_rank": 6.536231884057971,
-      "top1_accuracy": 0.42028985507246375
+      "RESAMPLE": false,
+      "X_SCALE": 1.7366818700604039,
+      "mean_rank": 5.989690721649485,
+      "top1_accuracy": 0.4536082474226804
+    },
+    {
+      "MIRROR_X": true,
+      "SWAP_HANDS": true,
+      "FRAME_STRIDE": 3,
+      "RESAMPLE": false,
+      "X_SCALE": 1.0,
+      "mean_rank": 6.237113402061856,
+      "top1_accuracy": 0.4639175257731959
+    },
+    {
+      "MIRROR_X": true,
+      "SWAP_HANDS": true,
+      "FRAME_STRIDE": 3,
+      "RESAMPLE": false,
+      "X_SCALE": 1.7366818700604039,
+      "mean_rank": 6.237113402061856,
+      "top1_accuracy": 0.4639175257731959
+    },
+    {
+      "MIRROR_X": true,
+      "SWAP_HANDS": true,
+      "FRAME_STRIDE": 1,
+      "RESAMPLE": true,
+      "X_SCALE": 1.0,
+      "mean_rank": 6.474226804123711,
+      "top1_accuracy": 0.4020618556701031
+    },
+    {
+      "MIRROR_X": true,
+      "SWAP_HANDS": true,
+      "FRAME_STRIDE": 1,
+      "RESAMPLE": true,
+      "X_SCALE": 1.7366818700604039,
+      "mean_rank": 6.474226804123711,
+      "top1_accuracy": 0.4020618556701031
     }
   ],
-  "created": "2026-11-21T15:57:14"
+  "created": "2026-11-22T12:06:53"
 }

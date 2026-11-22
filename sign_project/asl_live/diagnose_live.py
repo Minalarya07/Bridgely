@@ -1,13 +1,15 @@
-"""Interactive webcam diagnosis for Sprint B.
+"""Interactive webcam diagnosis for Sprint B/C.
 
 What it does, in order:
   1. asks for the intended word (must exist in the 250-word label map),
   2. measures your webcam face ratio and frame rate,
   3. shows a mirrored preview (display only; MediaPipe gets the raw frame),
   4. SPACE -> 3-2-1 countdown -> 3-second recording,
-  5. saves the RAW landmarks to asl_live/clips/<word>_<n>.npy,
+  5. saves the RAW landmarks to asl_live/clips/<word>_<n>.npy and the capture
+     time of every frame to <word>_<n>_t.npy (seconds since the first frame),
   6. runs the model for every combination of
         MIRROR_X {off,on} x SWAP_HANDS {off,on} x FRAME_STRIDE {1,2,3}
+        x RESAMPLE {off,on}
      each with X_SCALE = 1 and with X_SCALE = dataset_ratio / webcam_ratio,
   7. prints top-1, its probability and the rank of the intended word,
      then the top-5 for the best combination.
@@ -81,6 +83,11 @@ def next_clip_path(word):
     while (config.CLIPS_DIR / f"{word}_{n}.npy").exists():
         n += 1
     return config.CLIPS_DIR / f"{word}_{n}.npy"
+
+
+def timestamp_path(clip_path):
+    """Return the timestamp sidecar for a clip: <word>_<n>_t.npy."""
+    return clip_path.with_name(f"{clip_path.stem}_t.npy")
 
 
 def rank_of(probs, index):
@@ -166,29 +173,40 @@ def countdown(cap, seconds=None):
 
 
 def record_clip(cap, landmarks, seconds=None):
-    """Record raw [T, 543, 3] landmarks for a fixed number of seconds."""
+    """Record raw [T, 543, 3] landmarks and one timestamp per frame.
+
+    Timestamps are seconds on a monotonic clock, relative to the first frame.
+    They let the model grid resample the clip onto the training frame rate.
+    """
     seconds = config.RECORD_SECONDS if seconds is None else seconds
     frames = []
+    times = []
     start = time.monotonic()
     while time.monotonic() - start < seconds:
         ok, frame = cap.read()
         if not ok:
             break
+        captured = time.monotonic()
         raw = landmarks.process(frame)
         frames.append(raw)
-        elapsed = time.monotonic() - start
+        times.append(captured)
+        elapsed = captured - start
         show(frame, raw, lines=[
             f"RECORDING  {elapsed:.1f}/{seconds:.1f} s",
             f"frames: {len(frames)}",
         ])
         cv2.waitKey(1)
-    return np.stack(frames).astype(np.float32) if frames else None
+    if not frames:
+        return None, None
+    raw_clip = np.stack(frames).astype(np.float32)
+    timestamps = np.asarray(times, dtype=np.float64) - times[0]
+    return raw_clip, timestamps
 
 
 # ---------------------------------------------------------------------------
 # Model grid
 # ---------------------------------------------------------------------------
-def run_grid(raw, intended_word, measured_x_scale):
+def run_grid(raw, intended_word, measured_x_scale, timestamps=None):
     """Score every setting combination on one raw clip.
 
     Returns (rows, best_row). Each row is a dict with the settings, top-1 word,
@@ -198,47 +216,56 @@ def run_grid(raw, intended_word, measured_x_scale):
     scales = [("1.0", 1.0), (f"{measured_x_scale:.3f}", measured_x_scale)]
     if abs(measured_x_scale - 1.0) < 1e-9:
         print("Note: measured X_SCALE is 1.0, so the two scale columns match.")
+    can_resample = timestamps is not None
+    if not can_resample:
+        print("Note: no timestamps for this clip; RESAMPLE is skipped.")
 
     rows = []
-    total = 2 * 2 * 3 * len(scales)
+    resample_options = (False, True) if can_resample else (False,)
+    total = 2 * 2 * 3 * len(resample_options) * len(scales)
     done = 0
 
     for mirror in (False, True):
         for swap in (False, True):
             for stride in (1, 2, 3):
-                for scale_label, scale in scales:
-                    done += 1
-                    seq = apply_live_transforms(
-                        raw,
-                        mirror_x=mirror,
-                        swap_hands=swap,
-                        x_scale=scale,
-                        frame_stride=stride,
-                    )
-                    try:
-                        probs = predict_sequence(seq)
-                    except Exception as exc:  # e.g. no landmark detected at all
-                        print(f"  ERROR: model could not score this clip: {exc}")
-                        return [], None
-                    word, prob = top_k(probs, k=1)[0]
-                    row = {
-                        "MIRROR_X": mirror,
-                        "SWAP_HANDS": swap,
-                        "FRAME_STRIDE": stride,
-                        "X_SCALE": scale,
-                        "scale_label": scale_label,
-                        "top1": word,
-                        "prob": prob,
-                        "rank": rank_of(probs, intended),
-                        "probs": probs,
-                        "frames": int(seq.shape[0]),
-                    }
-                    rows.append(row)
-                    print(f"  [{done:2d}/{total}] mirror={'on ' if mirror else 'off'} "
-                          f"swap={'on ' if swap else 'off'} stride={stride} "
-                          f"xscale={scale_label:>8} -> {word} ({prob:.3f}), "
-                          f"rank {row['rank']}")
-                    cv2.waitKey(1)  # keep the preview window responsive
+                for resample in resample_options:
+                    for scale_label, scale in scales:
+                        done += 1
+                        seq = apply_live_transforms(
+                            raw,
+                            mirror_x=mirror,
+                            swap_hands=swap,
+                            x_scale=scale,
+                            frame_stride=stride,
+                            timestamps=timestamps,
+                            resample=resample,
+                        )
+                        try:
+                            probs = predict_sequence(seq)
+                        except Exception as exc:  # e.g. no landmark detected at all
+                            print(f"  ERROR: model could not score this clip: {exc}")
+                            return [], None
+                        word, prob = top_k(probs, k=1)[0]
+                        row = {
+                            "MIRROR_X": mirror,
+                            "SWAP_HANDS": swap,
+                            "FRAME_STRIDE": stride,
+                            "RESAMPLE": resample,
+                            "X_SCALE": scale,
+                            "scale_label": scale_label,
+                            "top1": word,
+                            "prob": prob,
+                            "rank": rank_of(probs, intended),
+                            "probs": probs,
+                            "frames": int(seq.shape[0]),
+                        }
+                        rows.append(row)
+                        print(f"  [{done:2d}/{total}] mirror={'on ' if mirror else 'off'} "
+                              f"swap={'on ' if swap else 'off'} stride={stride} "
+                              f"resample={'on ' if resample else 'off'} "
+                              f"xscale={scale_label:>8} -> {word} ({prob:.3f}), "
+                              f"rank {row['rank']}")
+                        cv2.waitKey(1)  # keep the preview window responsive
 
     # Best = intended word ranked first; break ties by higher top-1 probability.
     best = min(rows, key=lambda r: (r["rank"], -r["prob"]))
@@ -247,13 +274,15 @@ def run_grid(raw, intended_word, measured_x_scale):
 
 def print_grid(rows, best, intended_word):
     print()
-    print(f"{'mirror':>6} {'swap':>5} {'stride':>6} {'xscale':>9} "
-          f"{'top1':<16} {'prob':>6} {'rank':>4}")
-    print("-" * 62)
+    print(f"{'mirror':>6} {'swap':>5} {'stride':>6} {'resamp':>6} "
+          f"{'xscale':>9} {'top1':<16} {'prob':>6} {'rank':>4}")
+    print("-" * 70)
     for r in rows:
         print(f"{'on' if r['MIRROR_X'] else 'off':>6} "
               f"{'on' if r['SWAP_HANDS'] else 'off':>5} "
-              f"{r['FRAME_STRIDE']:>6} {r['scale_label']:>9} "
+              f"{r['FRAME_STRIDE']:>6} "
+              f"{'on' if r['RESAMPLE'] else 'off':>6} "
+              f"{r['scale_label']:>9} "
               f"{r['top1']:<16} {r['prob']:>6.3f} {r['rank']:>4}")
 
     print()
@@ -261,6 +290,7 @@ def print_grid(rows, best, intended_word):
     print(f"  MIRROR_X={int(best['MIRROR_X'])}  "
           f"SWAP_HANDS={int(best['SWAP_HANDS'])}  "
           f"FRAME_STRIDE={best['FRAME_STRIDE']}  "
+          f"RESAMPLE={int(best['RESAMPLE'])}  "
           f"X_SCALE={best['X_SCALE']:.3f}  ({best['frames']} frames)")
     print(f"  intended '{intended_word}' rank = {best['rank']}")
     print("  top-5: " + "  ".join(
@@ -289,11 +319,11 @@ def save_measurements(dataset_ratio, webcam_ratio, x_scale,
 # ---------------------------------------------------------------------------
 def main():
     print("=" * 70)
-    print("Sprint B webcam diagnosis")
+    print("Sprint B/C webcam diagnosis")
     print("Preview is mirrored for you; MediaPipe receives the unmirrored frame.")
     print(f"Settings currently loaded from config: MIRROR_X={config.MIRROR_X} "
           f"SWAP_HANDS={config.SWAP_HANDS} X_SCALE={config.X_SCALE:.3f} "
-          f"FRAME_STRIDE={config.FRAME_STRIDE}")
+          f"FRAME_STRIDE={config.FRAME_STRIDE} RESAMPLE={config.RESAMPLE}")
     print("=" * 70)
     print()
 
@@ -309,6 +339,8 @@ def main():
     actual_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     print(f"Camera frame size: {actual_w}x{actual_h} "
           f"(requested {config.CAMERA_WIDTH}x{config.CAMERA_HEIGHT})")
+    print(f"Holistic model_complexity={config.HOLISTIC_MODEL_COMPLEXITY} "
+          f"| refine_face_landmarks=False")
     landmarks = WebcamLandmarks()
     try:
         webcam_ratio, process_fps = measure_face_ratio_and_fps(cap, landmarks)
@@ -357,18 +389,24 @@ def main():
 
             # Record one take.
             countdown(cap)
-            raw_clip = record_clip(cap, landmarks)
+            raw_clip, timestamps = record_clip(cap, landmarks)
             if raw_clip is None:
                 print("No frames recorded; try again.")
                 continue
 
             path = next_clip_path(word)
+            tpath = timestamp_path(path)
             np.save(path, raw_clip)
-            print(f"\nSaved {raw_clip.shape[0]} frames -> {path}")
+            np.save(tpath, timestamps)
+            duration = float(timestamps[-1]) if len(timestamps) else 0.0
+            print(f"\nSaved {raw_clip.shape[0]} frames in {duration:.2f} s "
+                  f"({raw_clip.shape[0] / duration if duration > 0 else 0:.1f} fps)")
+            print(f"  landmarks -> {path}")
+            print(f"  timestamps -> {tpath}")
 
-            # Score all 24 combinations on this clip.
-            print("Running the model grid (24 combinations)...")
-            rows, best = run_grid(raw_clip, word, x_scale)
+            # Score every combination on this clip (48 with resample on/off).
+            print("Running the model grid (48 combinations)...")
+            rows, best = run_grid(raw_clip, word, x_scale, timestamps)
             if best is None:
                 print("This clip could not be scored. Check that your face and "
                       "hands are in frame, then record another take with SPACE.")

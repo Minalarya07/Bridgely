@@ -1,8 +1,8 @@
 {
   "dataset_face_ratio": 1.185919872466099,
-  "webcam_face_ratio": 0.5103276699265328,
-  "x_scale": 2.3238400391592036,
-  "camera_fps": 31.527093596077194,
-  "process_fps": 4.5,
+  "webcam_face_ratio": 0.6828653496710088,
+  "x_scale": 1.7366818700604039,
+  "camera_fps": 32.97769156150505,
+  "process_fps": 10.912698412680768,
   "face_ratio_seconds": 2.0
 }
