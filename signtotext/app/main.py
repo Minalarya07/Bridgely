@@ -8,7 +8,12 @@ A frontend can:
 
 from __future__ import annotations
 
+import json
+import os
+import re
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,6 +40,10 @@ app.add_middleware(
 
 class TextIn(BaseModel):
     text: str = Field(min_length=1, max_length=500)
+
+
+class SuggestIn(BaseModel):
+    text: str = Field(default="", max_length=120)
 
 
 def _plan_or_error(text: str):
@@ -83,6 +92,73 @@ def health() -> dict[str, object]:
 def plan_sign(body: TextIn) -> dict[str, object]:
     """Return the clip sequence without stitching."""
     return _plan_or_error(body.text).as_dict()
+
+
+@app.post("/api/suggest")
+def suggest_words(body: SuggestIn) -> dict[str, object]:
+    """Return conservative contextual suggestions from Gemini.
+
+    The API key is read only from the backend environment. The browser sends
+    only the active word/context, never a secret or the full application state.
+    """
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="Gemini suggestions are not configured.")
+
+    context = body.text.strip()
+    if not context:
+        return {"suggestions": []}
+
+    prompt = f"""You are an assistive keyboard autocomplete engine.
+Given this short typing context: {context!r}
+Return exactly 3 simple, common English word suggestions.
+Rules:
+- If the final token is incomplete, complete that token.
+- If the context ends with whitespace, suggest the most natural next words.
+- Prefer everyday conversational words suitable for a Deaf/hearing communication app.
+- Never return names, technical terms, slang, obscure words, or phrases.
+- Return only a JSON array of uppercase words, with no markdown or explanation."""
+
+    payload = json.dumps(
+        {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "temperature": 0.1,
+                "responseMimeType": "application/json",
+                "thinkingConfig": {"thinkingBudget": 0},
+                "maxOutputTokens": 120,
+            },
+        }
+    ).encode("utf-8")
+    request = Request(
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"gemini-2.5-flash:generateContent?key={api_key}",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    try:
+        with urlopen(request, timeout=8) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=502, detail="Gemini suggestions are unavailable.") from exc
+
+    try:
+        response_text = result["candidates"][0]["content"]["parts"][0]["text"]
+        suggestions = json.loads(response_text)
+        if not isinstance(suggestions, list):
+            raise ValueError("Gemini returned a non-list")
+        clean = [
+            word.strip().upper()
+            for word in suggestions
+            if isinstance(word, str)
+            and re.fullmatch(r"[A-Za-z][A-Za-z'-]*", word.strip())
+        ]
+    except (KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=502, detail="Gemini returned invalid suggestions.") from exc
+
+    return {"suggestions": list(dict.fromkeys(clean))[:3]}
 
 
 @app.get("/api/sign")

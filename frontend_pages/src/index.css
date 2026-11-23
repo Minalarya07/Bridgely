@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+/*
+ * Bridgely design tokens — taken from the Home page mockup.
+ * Navy wordmark, teal accents, warm ivory canvas, white surfaces.
+ */
+@theme {
+  --color-navy: #0b1b3d;
+  --color-navy-soft: #16294f;
+
+  --color-teal: #2e9e93;
+  --color-teal-dark: #1f8a80;
+  --color-teal-light: #d7efeb;
+
+  --color-canvas: #faf9f7;
+  --color-surface: #ffffff;
+  --color-line: #e8e6e1;
+  --color-muted: #7b8087;
+  --color-ready: #2f9e6e;
+
+  --font-sans: "Poppins", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-navy antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-teal;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

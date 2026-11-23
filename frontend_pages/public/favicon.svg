@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bridgely">
+  <defs>
+    <linearGradient id="bridgely-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0e2350"/>
+      <stop offset="100%" stop-color="#0a1a3f"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="496" height="496" rx="118" fill="url(#bridgely-tile)"/>
+  <g stroke="#3aa79b" stroke-width="11" stroke-linecap="round" fill="none">
+    <path d="M286 133l-12-17"/>
+    <path d="M327 120v-20"/>
+    <path d="M368 133l12-17"/>
+  </g>
+  <g fill="#3aa79b">
+    <circle cx="222" cy="183" r="7"/>
+    <circle cx="235" cy="157" r="7"/>
+    <circle cx="256" cy="142" r="7"/>
+    <circle cx="392" cy="152" r="7"/>
+    <circle cx="408" cy="176" r="7"/>
+  </g>
+  <path d="M240 206c34-62 92-80 164-70" fill="none" stroke="#ffffff" stroke-width="17" stroke-linecap="round"/>
+  <path d="M126 214Q126 204 138 204H196C224 204 240 214 240 229C240 244 226 253 202 255C231 257 249 269 249 288C249 310 230 324 196 324H150Q126 324 126 300Z" fill="none" stroke="#ffffff" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M146 256c-4-14 12-22 26-14 12 6 22 14 32 24-14 6-30 3-40-5" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round"/>
+  <path d="M264 272C278 198 322 172 352 202C384 234 388 292 414 310C438 326 466 306 478 282" fill="none" stroke="#2e9e93" stroke-width="19" stroke-linecap="round"/>
+  <path d="M302 230c-6-26 14-42 34-36 18 6 24 24 14 42-8 14-22 22-26 34-3 10-16 12-20 2" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
+  <path d="M318 224c4-18 24-16 26 0 2 12-8 16-14 20-4 4-2 10 4 12" fill="none" stroke="#2e9e93" stroke-width="9" stroke-linecap="round"/>
+  <path d="M306 254c-8-2-8-14 0-12" fill="none" stroke="#2e9e93" stroke-width="8" stroke-linecap="round"/>
+  <g fill="none" stroke="#2e9e93" stroke-width="14" stroke-linecap="round">
+    <path d="M372 268c-6 16 10 26 22 16 12-10 20-32 28-46"/>
+    <path d="M398 246l22-38M416 252l24-38M430 266l22-32"/>
+    <path d="M352 280c4 12 10 20 12 30"/>
+  </g>
+  <text x="256" y="398" text-anchor="middle" font-family="Poppins, sans-serif" font-size="46" font-weight="500" letter-spacing="9" fill="#dff2ef">BRIDGELY</text>
+</svg>
