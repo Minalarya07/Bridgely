@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mplconfig/
+models/*.task
+models/gaze_model.json
+models/gaze_model.pkl
+.DS_Store
