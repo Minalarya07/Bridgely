@@ -28,6 +28,7 @@ const permissionLabel = {
   checking: 'checking',
   granted: 'ready',
   denied: 'blocked',
+  prompt: 'needs permission',
   unavailable: 'not found',
   unsupported: 'unsupported',
 } as const

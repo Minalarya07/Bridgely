@@ -22,7 +22,7 @@ npm run lint
 | Route | Page | Status |
 | --- | --- | --- |
 | `/` | Home — "How do you want to communicate?" | Built from mockup |
-| `/sign` | Sign to text — live camera + caption | Built from mockup |
+| `/sign` | Sign to text — live captions (no in-page camera) | Connected to `sign_project/api` |
 | `/speech` | Speech to text (microphone) | Browser speech recognition |
 | `/video` | Text to sign — text input + stitched sign video | Connected to `signtotext` |
 | `/gaze` | Eye keyboard (gaze) | Interactive keyboard + dwell indicator |
@@ -31,16 +31,17 @@ Home cards navigate to the four mode pages; the sidebar does the same.
 
 ## Sign to text
 
-- **Camera** uses `navigator.mediaDevices.getUserMedia` and stops the tracks on
-  unmount. The preview is mirrored with CSS only; frames sent to a model must
-  stay unmirrored (see `sign_project/AGENTS.md`).
-- Camera access needs a secure context: `localhost` works, plain HTTP on a
-  remote host does not. If permission is blocked, the panel shows a "Try again"
-  button.
-- The **Landmarks** view overlays sample landmark dots on the live preview
-  until the real MediaPipe pipeline is connected.
-- **Speak** uses the browser's built-in speech synthesis; **Clear** empties the
-  caption.
+- This page **never opens the webcam**. `live_app.py` owns the camera and opens
+  its own window; the page is a read-only view of `GET /api/state`, polled
+  every 500 ms.
+- The base URL is `VITE_LIVE_API_URL` (default `http://localhost:8000`). Keep
+  it absolute: the Vite proxy sends relative `/api/*` to the text-to-sign
+  service on `:8001`.
+- **Start** / **Stop** call `POST /api/start` and `POST /api/stop`; **Voice**
+  calls `POST /api/voice`. When the snapshot is stale or the request fails, the
+  page shows "Live app not running" instead of a frozen caption.
+- **Speak** uses the browser's built-in speech synthesis for the current
+  sentence.
 
 ### Text to sign
 

@@ -4,6 +4,7 @@ export type DevicePermission =
   | 'checking'
   | 'granted'
   | 'denied'
+  | 'prompt'
   | 'unavailable'
   | 'unsupported'
 
@@ -13,10 +14,42 @@ type Snapshot = {
 }
 
 /**
- * Ask the browser for camera and microphone access, then release the devices.
- * The combined request lets the browser show a single permission dialog when
- * it supports that; if it fails we probe each device so we can report which
- * one was blocked or missing.
+ * Read the browser's stored permission state without opening a device.
+ * Chromium supports "camera"/"microphone" here; other browsers reject it and
+ * we report "prompt" so the user can ask explicitly with the Retry button.
+ */
+async function queryPermission(
+  name: 'camera' | 'microphone',
+): Promise<DevicePermission | null> {
+  try {
+    const status = await navigator.permissions.query({
+      name,
+    } as PermissionDescriptor)
+    if (status.state === 'granted') return 'granted'
+    if (status.state === 'denied') return 'denied'
+    return 'prompt'
+  } catch {
+    return null
+  }
+}
+
+async function passiveSnapshot(): Promise<Snapshot> {
+  if (!navigator.permissions?.query) {
+    return { camera: 'unsupported', microphone: 'unsupported' }
+  }
+  const [camera, microphone] = await Promise.all([
+    queryPermission('camera'),
+    queryPermission('microphone'),
+  ])
+  return {
+    camera: camera ?? 'prompt',
+    microphone: microphone ?? 'prompt',
+  }
+}
+
+/**
+ * Explicit request: actually open camera and microphone, then release them.
+ * Only called from the Retry button, so no page grabs the webcam on load.
  */
 async function probe(kind: 'video' | 'audio'): Promise<DevicePermission> {
   try {
@@ -80,9 +113,18 @@ export function useDevicePermissions() {
     setMicrophone(snapshot.microphone)
   }, [])
 
+  // Check stored permissions only: no camera or microphone is opened here.
   useEffect(() => {
-    void request()
-  }, [request])
+    let cancelled = false
+    void passiveSnapshot().then((snapshot) => {
+      if (cancelled) return
+      setCamera(snapshot.camera)
+      setMicrophone(snapshot.microphone)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   return { camera, microphone, request }
 }

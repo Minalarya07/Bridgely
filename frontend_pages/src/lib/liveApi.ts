@@ -1,12 +1,12 @@
 /**
  * Typed client for the local sign-to-text backend (sign_project/api).
  *
- * The base URL comes from VITE_API_URL and defaults to
+ * The base URL comes from VITE_LIVE_API_URL and defaults to
  * http://localhost:8000. An absolute URL is required on purpose: the Vite
  * dev proxy sends relative /api/* to the text-to-sign service on :8001.
  */
 export const LIVE_API_BASE = (
-  import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+  import.meta.env.VITE_LIVE_API_URL ?? 'http://localhost:8000'
 ).replace(/\/$/, '')
 
 export type LiveTop3Entry = [word: string, probability: number]

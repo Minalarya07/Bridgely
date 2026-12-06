@@ -6,7 +6,8 @@ import type { LiveState } from './liveApi'
  * Polls GET /api/state for the live sign-to-text snapshot.
  *
  * Returns `{ state, running, error }`: `running` is true only when the
- * backend reports a fresh snapshot, `error` carries the fetch failure
+ * latest poll succeeded and the backend reports a fresh snapshot; a failed
+ * request always counts as not running. `error` carries the fetch failure
  * message (null while healthy). The interval is cleared on unmount.
  */
 const FALLBACK_STALE_AFTER_SECONDS = 3.5
@@ -45,6 +46,7 @@ export function useLiveState(pollMs = 500) {
   }, [pollMs])
 
   const running =
+    error === null &&
     state !== null &&
     (typeof state.running === 'boolean'
       ? state.running
