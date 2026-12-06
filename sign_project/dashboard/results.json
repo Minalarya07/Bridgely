@@ -1,0 +1,14 @@
+{
+  "_comment": "Headline numbers for the review dashboard (dashboard/app.py, Results page). Per-word rows are TODO: fill them in after eval_vocab.",
+  "unrestricted_top1": 0.45,
+  "restricted_top1": 0.98,
+  "fps_before": 4.5,
+  "fps_after": 18.0,
+  "per_word": [
+    {"word": "hello", "unrestricted_top1": "TODO", "restricted_top1": "TODO"},
+    {"word": "thankyou", "unrestricted_top1": "TODO", "restricted_top1": "TODO"},
+    {"word": "yes", "unrestricted_top1": "TODO", "restricted_top1": "TODO"},
+    {"word": "no", "unrestricted_top1": "TODO", "restricted_top1": "TODO"},
+    {"word": "water", "unrestricted_top1": "TODO", "restricted_top1": "TODO"}
+  ]
+}

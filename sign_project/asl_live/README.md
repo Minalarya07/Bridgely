@@ -131,6 +131,28 @@ once (never empty, never the same sentence twice in a row, at most one
 sentence pending). `V` toggles the voice at runtime (`voice on` / `voice
 off` in the status line); `C` and `Q` silence speech via `tts.stop()`.
 
+## Review dashboard
+
+`dashboard/app.py` (Streamlit) shows the live subtitles, results and module
+status for the review. It reads `asl_live/state.json`, which `live_app.py`
+rewrites up to 5 times a second; anything older than 3 s shows "Live app
+not running". The dashboard never touches the model or camera code: Start
+launches `live_app.py` as a subprocess, Voice on/off writes
+`asl_live/command.json`, which the live app polls once a second.
+
+From the project root, using a separate venv (do not install into
+`venv311`):
+
+```powershell
+py -3.11 -m venv venv_dash
+.\venv_dash\Scripts\python.exe -m pip install streamlit
+.\venv_dash\Scripts\streamlit run dashboard/app.py
+```
+
+Fill `dashboard/results.json` per-word TODOs after `eval_vocab`. If
+`asl_live/eval_report.json` exists, the Results page shows it; otherwise it
+says "in progress".
+
 ## Input contract
 
 `predict_sequence` takes one raw sequence:
