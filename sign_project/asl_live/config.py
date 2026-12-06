@@ -229,3 +229,17 @@ SPEAK_SENTENCES = (
     os.getenv("BRIDGELY_SPEAK_SENTENCES", "1").strip().lower()
     not in ("0", "false", "off", "no")
 )
+
+
+# ---------------------------------------------------------------------------
+# Checkpoint 1 dashboard link (review demo)
+# ---------------------------------------------------------------------------
+# live_app.py publishes a small snapshot here for dashboard/app.py and obeys
+# voice orders from the command file. Both are best-effort: failures are
+# ignored so the camera loop never suffers.
+STATE_FILE = ASL_LIVE_DIR / "state.json"      # written by live_app.py
+COMMAND_FILE = ASL_LIVE_DIR / "command.json"  # written by the dashboard
+# Snapshots per second cap: 0.2 s between writes = at most 5 writes/second.
+STATE_WRITE_SECONDS = 0.2
+# How often live_app.py checks the command file for {"voice": true/false}.
+COMMAND_POLL_SECONDS = 1.0

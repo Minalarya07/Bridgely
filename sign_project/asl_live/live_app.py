@@ -21,6 +21,7 @@ Usage (from the project root):
 import os
 import sys
 import time
+import json
 from collections import deque
 from pathlib import Path
 
@@ -270,6 +271,48 @@ def live_fps(times):
 
 
 # ---------------------------------------------------------------------------
+# Dashboard link: state.json out, command.json in (both best-effort)
+# ---------------------------------------------------------------------------
+# One mutable dict holds the throttle clocks so main() needs no globals.
+_DASH = {"last_write": 0.0, "last_poll": 0.0, "write_failed": False}
+
+
+def _write_state_file(data):
+    """Write the dashboard snapshot atomically. Never raises.
+
+    Writes to state.json.tmp then os.replace()s it, so the dashboard never
+    reads a half-written file. A failure prints once, then stays silent.
+    """
+    try:
+        tmp = config.STATE_FILE.with_name(config.STATE_FILE.name + ".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, config.STATE_FILE)
+        _DASH["write_failed"] = False
+    except Exception as exc:
+        if not _DASH["write_failed"]:
+            _DASH["write_failed"] = True
+            print(f"State: could not write state.json ({exc}).")
+
+
+def _poll_command_file():
+    """Read the dashboard's voice order. Returns True/False, else None.
+
+    Missing file, bad JSON, or a non-{"voice": bool} payload all mean
+    "no order": None. Never raises.
+    """
+    try:
+        with open(config.COMMAND_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    voice = data.get("voice")
+    return voice if isinstance(voice, bool) else None
+
+
+# ---------------------------------------------------------------------------
 # Voice output: speak each finalised sentence (non-blocking, never crashes)
 # ---------------------------------------------------------------------------
 _last_spoken = ""  # last sentence sent to TTS: never speak it twice in a row
@@ -352,6 +395,10 @@ def main():
     top3 = []
     debug = False
     frame_times = deque(maxlen=config.LIVE_FPS_WINDOW)
+    latest_word = ""              # last accepted word, for the dashboard
+    latest_prob = 0.0             # its confidence, for the dashboard
+    raw_stream = deque(maxlen=10)  # last 10 accepted words, for the dashboard
+    sentences = deque(maxlen=8)    # last 8 finalised sentences, dashboard
 
     try:
         while True:
@@ -369,6 +416,8 @@ def main():
             if sentence and now - last_word_time >= config.SENTENCE_PAUSE_SECONDS:
                 final_text = smooth(sentence)
                 sentence.clear()
+                if final_text:
+                    sentences.append(final_text)  # dashboard sentence history
                 _maybe_speak(final_text, voice_on)
             subtitle = smooth(sentence) if sentence else final_text
 
@@ -407,9 +456,13 @@ def main():
                                     >= config.SENTENCE_PAUSE_SECONDS):
                                 final_text = smooth(sentence)
                                 sentence.clear()
+                                if final_text:
+                                    sentences.append(final_text)  # dashboard
                                 _maybe_speak(final_text, voice_on)
                             sentence.append(word)
                             history.append(word)
+                            raw_stream.append(word)  # dashboard raw stream
+                            latest_word, latest_prob = word, float(prob)
                             last_word = word
                             last_word_time = accepted_at
                 except Exception as exc:
@@ -417,6 +470,34 @@ def main():
 
                 subtitle = smooth(sentence) if sentence else final_text
                 status = "signing" if segmenter.signing else "waiting"
+
+            # Dashboard link: obey voice orders (1 Hz), publish state (5 Hz).
+            poll_now = time.monotonic()
+            if poll_now - _DASH["last_poll"] >= config.COMMAND_POLL_SECONDS:
+                _DASH["last_poll"] = poll_now
+                ordered = _poll_command_file()
+                if ordered is not None and ordered != voice_on:
+                    voice_on = ordered
+                    print(f"Voice: {'on' if voice_on else 'off'} (dashboard)")
+                    if not voice_on:
+                        try:
+                            tts.stop()  # cut off speech when muted remotely
+                        except Exception as exc:
+                            print(f"Voice: TTS stop failed ({exc}).")
+            if poll_now - _DASH["last_write"] >= config.STATE_WRITE_SECONDS:
+                _DASH["last_write"] = poll_now
+                _write_state_file({
+                    "status": status,
+                    "fps": round(float(fps), 1),
+                    "voice_on": bool(voice_on),
+                    "latest_word": latest_word,
+                    "latest_confidence": round(float(latest_prob), 3),
+                    "top3": [[w, round(float(p), 3)] for w, p in (top3 or [])[:3]],
+                    "raw_words": list(raw_stream)[-10:],
+                    "sentence": subtitle,
+                    "history": list(sentences)[-8:],
+                    "updated_at": time.time(),
+                })
 
             voice_tag = f"voice {'on' if voice_on else 'off'}"
             cv2.imshow(WINDOW, render(
@@ -437,6 +518,9 @@ def main():
                 final_text = ""
                 last_word = None
                 last_word_time = 0.0
+                latest_word, latest_prob = "", 0.0  # dashboard shows cleared
+                raw_stream.clear()
+                sentences.clear()
                 try:
                     tts.stop()  # silence speech on clear
                 except Exception as exc:
