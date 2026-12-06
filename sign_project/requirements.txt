@@ -14,3 +14,13 @@ pyttsx3
 tensorflow==2.19.0
 # pyarrow must stay < 20: pyarrow 20+ refuses to import with numpy 1.26.
 pyarrow==19.0.0
+
+# Speech I/O for asl_live/stt.py and asl_live/tts.py.
+# requests powers the optional Watson-proxy engines (kept from the old
+# Nova app); SpeechRecognition + PyAudio power the microphone.
+requests
+SpeechRecognition
+PyAudio
+# Optional: only needed to hear gTTS mp3 output. Without it, the gtts
+# engine saves the mp3 and prints its path instead of playing it.
+# pygame

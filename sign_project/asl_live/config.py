@@ -10,6 +10,7 @@ this module (i.e. when you restart a script).
 """
 import json
 import math
+import os
 from pathlib import Path
 
 ASL_LIVE_DIR = Path(__file__).resolve().parent
@@ -162,3 +163,69 @@ PHRASES = {
     # "help" added to DEMO_VOCAB above, because live_app filters predictions):
     # ("water", "help"): "I need water",
 }
+
+
+# ---------------------------------------------------------------------------
+# Speech input/output (asl_live/stt.py, asl_live/tts.py)
+# ---------------------------------------------------------------------------
+# These are OPTIONAL helpers next to the sign-to-text app. live_app.py does
+# not import them, so the camera loop works with no microphone or network.
+#
+# Engines:
+#   STT: "speech_recognition" (mic + Google, needs internet + mic),
+#        "watson" (mic + the old Nova-app Watson proxy URL, needs internet),
+#        "none" (always returns "").
+#   TTS: "pyttsx3" (offline Windows SAPI5 voice, default),
+#        "gtts" (needs internet + an mp3 player, else it only saves a file),
+#        "watson" (old Nova-app Watson proxy URL, needs internet),
+#        "none" (speak() does nothing).
+#
+# Every BRIDGELY_* variable below is optional. No API key is needed: the
+# Watson proxy URLs work without one (but they are lab servers with no SLA,
+# so keep them as opt-in, not the default).
+
+STT_ENGINE = os.getenv("BRIDGELY_STT_ENGINE", "speech_recognition")
+STT_LANGUAGE = os.getenv("BRIDGELY_STT_LANGUAGE", "en-US")
+# Reserved for a future local model (e.g. whisper/vosk size: tiny/small).
+# The two built-in engines ignore it; it only avoids another config change.
+STT_MODEL_SIZE = os.getenv("BRIDGELY_STT_MODEL_SIZE", "tiny")
+WATSON_STT_URL = os.getenv(
+    "BRIDGELY_WATSON_STT_URL",
+    "https://sn-watson-stt.labs.skills.network/speech-to-text/api/v1/recognize",
+)
+WATSON_STT_MODEL = os.getenv("BRIDGELY_WATSON_STT_MODEL", "en-US_Multimedia")
+
+TTS_ENGINE = os.getenv("BRIDGELY_TTS_ENGINE", "pyttsx3")
+TTS_LANGUAGE = os.getenv("BRIDGELY_TTS_LANGUAGE", "en")
+# Substring matched against the pyttsx3 voice name, "" = system default.
+# Example: "Zira" or "Female".
+TTS_VOICE = os.getenv("BRIDGELY_TTS_VOICE", "")
+
+try:
+    STT_TIMEOUT = float(os.getenv("BRIDGELY_STT_TIMEOUT", "5.0"))
+except ValueError:
+    STT_TIMEOUT = 5.0
+try:
+    TTS_RATE = int(os.getenv("BRIDGELY_TTS_RATE", "175"))
+except ValueError:
+    TTS_RATE = 175
+
+# When True, tts.py prints each speak() call, each skip (and why), and any
+# engine exception. Off by default so the camera log stays clean.
+# Override: BRIDGELY_TTS_DEBUG=1
+TTS_DEBUG = os.getenv("BRIDGELY_TTS_DEBUG", "0").strip().lower() in (
+    "1", "true", "yes", "on",
+)
+
+WATSON_TTS_URL = os.getenv(
+    "BRIDGELY_WATSON_TTS_URL",
+    "https://sn-watson-tts.labs.skills.network/text-to-speech/api/v1/synthesize"
+    "?output=output.wav",
+)
+
+# Speak each finalised sentence aloud through asl_live/tts.py (non-blocking,
+# so the preview never freezes). V toggles it at runtime.
+SPEAK_SENTENCES = (
+    os.getenv("BRIDGELY_SPEAK_SENTENCES", "1").strip().lower()
+    not in ("0", "false", "off", "no")
+)

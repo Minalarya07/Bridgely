@@ -66,9 +66,11 @@ the same `apply_live_transforms()` + `predict_sequence()` path as
 
 A word is shown only if it is in `DEMO_VOCAB` and its probability reaches
 `CONFIDENCE_THRESHOLD`. The screen shows the raw words on a small line, the
-status (`waiting` / `signing` / `processing`) and the live fps; Sprint E adds
+status (`waiting` / `signing` / `processing`), the live fps and the voice
+state (`voice on` / `voice off`); Sprint E adds
 the smoothed sentence as the main subtitle. `Q` quits, `C` clears the
-history, `D` toggles a top-3 debug overlay. The same word is not appended twice
+history, `D` toggles a top-3 debug overlay, `V` toggles the spoken voice.
+The same word is not appended twice
 within `DUPLICATE_WINDOW_SECONDS`.
 
 ```powershell
@@ -97,6 +99,37 @@ multi-word `("yes", "water") -> "Yes, water please"`. To add more, add a
 lowercase tuple to `PHRASES`; the longest tuple wins. For example:
 `("water", "help"): "I need water"` (also add `"help"` to `DEMO_VOCAB` so the
 word is accepted by the live app).
+
+## Speech input/output (STT/TTS, optional)
+
+`stt.py` (mic to text) and `tts.py` (text to speech) sit **next to** the
+sign-to-text app. `live_app.py` imports only `tts`: when a sentence is
+finalised (the `SENTENCE_PAUSE_SECONDS` pause), it speaks it once via
+non-blocking `tts.speak()`, so the preview never freezes. It never imports
+`stt`, so the camera loop works with no microphone or network.
+
+```powershell
+.\venv311\Scripts\python.exe -m asl_live.test_speech
+```
+
+The test speaks one sentence, then listens once and prints what it heard.
+Silence, no mic, or no internet just prints a message and returns `""`.
+
+| File | Purpose |
+| --- | --- |
+| `stt.py` | `listen_once(timeout=...) -> str`, `start_stream(callback)` / `stop_stream()`. Engines: `speech_recognition` (mic + Google, default), `watson` (mic + old Nova-app proxy URL), `none`. |
+| `tts.py` | `speak(text, blocking=False)` (non-blocking default so the camera never freezes) / `stop()`. Engines: `pyttsx3` (offline Windows voice, default), `gtts`, `watson` proxy, `none`. |
+| `test_speech.py` | Manual check above. |
+
+Options live in `config.py` (`STT_ENGINE`, `STT_LANGUAGE`, `STT_TIMEOUT`,
+`STT_MODEL_SIZE`, `TTS_ENGINE`, `TTS_LANGUAGE`, `TTS_VOICE`, `TTS_RATE`,
+`SPEAK_SENTENCES`, plus the two Watson URLs) and can be overridden with
+`BRIDGELY_*` environment variables. No API key is needed.
+
+In the live app, `SPEAK_SENTENCES = True` speaks each finalised sentence
+once (never empty, never the same sentence twice in a row, at most one
+sentence pending). `V` toggles the voice at runtime (`voice on` / `voice
+off` in the status line); `C` and `Q` silence speech via `tts.stop()`.
 
 ## Input contract
 

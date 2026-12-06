@@ -12,7 +12,8 @@ Nothing is trained here. The loop:
   6. builds a sentence from the accepted words and smooths it with
      asl_live/smoothing.py (rule-based, no LLM or network).
 
-Keys: Q quit, C clear the sentence/history, D toggle the debug top-3 overlay.
+Keys: Q quit, C clear the sentence/history, D toggle the debug top-3 overlay,
+V toggle the voice that speaks each finalised sentence.
 
 Usage (from the project root):
     .\\venv311\\Scripts\\python.exe -m asl_live.live_app
@@ -47,6 +48,7 @@ from asl_live.capture import (
 from asl_live.labels import WORD_TO_INDEX
 from asl_live.predict import predict_sequence, top_k
 from asl_live.smoothing import smooth
+from asl_live import tts
 
 WINDOW = "ASL live subtitles (preview mirrored)"
 ESC = 27
@@ -268,9 +270,49 @@ def live_fps(times):
 
 
 # ---------------------------------------------------------------------------
+# Voice output: speak each finalised sentence (non-blocking, never crashes)
+# ---------------------------------------------------------------------------
+_last_spoken = ""  # last sentence sent to TTS: never speak it twice in a row
+
+
+def on_sentence_spoken(sentence):
+    """Hook called after a sentence is sent to TTS. Does nothing for now.
+
+    A future speech-to-text listener can mute itself here while we speak,
+    so it never transcribes our own voice output.
+    """
+
+
+def _maybe_speak(text, voice_on):
+    """Send one finalised sentence to TTS. Never raises.
+
+    Skips empty text and repeats of the last spoken sentence; always uses
+    non-blocking speak() so the camera preview never freezes. tts.py drops
+    the oldest queued sentence when full, never the newest.
+    """
+    global _last_spoken
+    if not voice_on:
+        return
+    text = (text or "").strip()
+    if not text or text == _last_spoken:
+        return
+    _last_spoken = text
+    try:
+        tts.speak(text, blocking=False)
+    except Exception as exc:  # speech must never crash the camera loop
+        print(f"Voice: TTS failed ({exc}), carrying on.")
+        return
+    try:
+        on_sentence_spoken(text)
+    except Exception as exc:
+        print(f"Voice: on_sentence_spoken hook failed ({exc}).")
+
+
+# ---------------------------------------------------------------------------
 # Main loop
 # ---------------------------------------------------------------------------
 def main():
+    global _last_spoken  # reset on C so a fresh demo can be spoken again
     print("=" * 70)
     print("Sprint D/E: live ASL subtitles with grammar smoothing")
     print("Preview is mirrored for you; MediaPipe receives the unmirrored frame.")
@@ -293,6 +335,9 @@ def main():
               "eval_vocab show it helps)")
     print(f"Sentence pause: {config.SENTENCE_PAUSE_SECONDS:.1f} s | "
           f"phrases: {len(config.PHRASES)}")
+    voice_on = bool(config.SPEAK_SENTENCES)  # V toggles this at runtime
+    print(f"Voice: {'on' if voice_on else 'off'} (V toggles, "
+          f"engine={config.TTS_ENGINE})")
     print("=" * 70)
 
     cap = open_camera()
@@ -324,6 +369,7 @@ def main():
             if sentence and now - last_word_time >= config.SENTENCE_PAUSE_SECONDS:
                 final_text = smooth(sentence)
                 sentence.clear()
+                _maybe_speak(final_text, voice_on)
             subtitle = smooth(sentence) if sentence else final_text
 
             segment = segmenter.update(now, raw)
@@ -332,9 +378,10 @@ def main():
             if segment is not None:
                 # Show the state before the (blocking) model call.
                 status = "processing"
+                voice_tag = f"voice {'on' if voice_on else 'off'}"
                 cv2.imshow(WINDOW, render(
-                    frame, raw, status, fps, history, subtitle, top3,
-                    debug, center="processing...",
+                    frame, raw, f"{status} | {voice_tag}", fps, history,
+                    subtitle, top3, debug, center="processing...",
                 ))
                 cv2.waitKey(1)
 
@@ -360,6 +407,7 @@ def main():
                                     >= config.SENTENCE_PAUSE_SECONDS):
                                 final_text = smooth(sentence)
                                 sentence.clear()
+                                _maybe_speak(final_text, voice_on)
                             sentence.append(word)
                             history.append(word)
                             last_word = word
@@ -370,12 +418,18 @@ def main():
                 subtitle = smooth(sentence) if sentence else final_text
                 status = "signing" if segmenter.signing else "waiting"
 
+            voice_tag = f"voice {'on' if voice_on else 'off'}"
             cv2.imshow(WINDOW, render(
-                frame, raw, status, fps, history, subtitle, top3, debug,
+                frame, raw, f"{status} | {voice_tag}", fps, history, subtitle,
+                top3, debug,
             ))
             key = cv2.waitKey(1) & 0xFF
 
             if key in (ESC, ord("q")):
+                try:
+                    tts.stop()  # silence speech on quit
+                except Exception as exc:
+                    print(f"Voice: TTS stop failed ({exc}).")
                 break
             if key == ord("c"):
                 history.clear()
@@ -383,10 +437,27 @@ def main():
                 final_text = ""
                 last_word = None
                 last_word_time = 0.0
+                try:
+                    tts.stop()  # silence speech on clear
+                except Exception as exc:
+                    print(f"Voice: TTS stop failed ({exc}).")
+                _last_spoken = ""  # cleared slate: may speak the sentence again
+            elif key == ord("v"):
+                voice_on = not voice_on
+                print(f"Voice: {'on' if voice_on else 'off'}")
+                if not voice_on:
+                    try:
+                        tts.stop()  # cut off speech when muting
+                    except Exception as exc:
+                        print(f"Voice: TTS stop failed ({exc}).")
             elif key == ord("d"):
                 debug = not debug
 
     finally:
+        try:
+            tts.stop()  # always silence speech on exit
+        except Exception as exc:
+            print(f"Voice: TTS stop failed ({exc}).")
         landmarks.close()
         cap.release()
         cv2.destroyAllWindows()
