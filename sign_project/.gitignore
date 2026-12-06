@@ -15,4 +15,4 @@ asl_live/clips_old/
 asl_live/clips/*_t.npy
 venv_dash/
 asl_live/state.json
-asl_live/command.jsong
+asl_live/command.json

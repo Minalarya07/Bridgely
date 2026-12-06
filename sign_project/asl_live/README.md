@@ -153,6 +153,37 @@ Fill `dashboard/results.json` per-word TODOs after `eval_vocab`. If
 `asl_live/eval_report.json` exists, the Results page shows it; otherwise it
 says "in progress".
 
+## Web API (for a separate frontend)
+
+`api/server.py` (FastAPI) exposes the same live controls as the Streamlit
+dashboard, so a web frontend on `http://localhost:3000`,
+`http://localhost:5173` or `http://127.0.0.1:5173` can drive the app
+(allowed origins live in `api/settings.py`, override with comma-separated
+`BRIDGELY_CORS_ORIGINS`). The API never imports tensorflow/mediapipe and
+never touches the model: it only reads `asl_live/state.json`, writes
+`asl_live/command.json`, and starts/stops `live_app.py` as a subprocess.
+A missing or half-written `state.json` reports `"running": false` instead
+of crashing.
+
+From the project root (same separate venv as the dashboard):
+
+```powershell
+.\venv_dash\Scripts\python.exe -m pip install fastapi uvicorn
+.\venv_dash\Scripts\uvicorn api.server:app --port 8000
+```
+
+Curl examples (one per endpoint; base `http://127.0.0.1:8000`):
+
+```powershell
+curl.exe http://127.0.0.1:8000/api/health
+curl.exe http://127.0.0.1:8000/api/state
+curl.exe -X POST http://127.0.0.1:8000/api/voice -H "Content-Type: application/json" -d '{"on": false}'
+curl.exe -X POST http://127.0.0.1:8000/api/start
+curl.exe -X POST http://127.0.0.1:8000/api/stop
+curl.exe http://127.0.0.1:8000/api/results
+curl.exe http://127.0.0.1:8000/api/modules
+```
+
 ## Input contract
 
 `predict_sequence` takes one raw sequence:

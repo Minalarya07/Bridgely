@@ -2,13 +2,18 @@ import {
   Camera,
   CameraOff,
   Loader2,
+  Play,
   RotateCw,
+  Square,
   Trash2,
   Volume2,
+  VolumeX,
   Waypoints,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { LIVE_API_BASE, setVoice, startLiveApp, stopLiveApp } from '../lib/liveApi'
 import { useCaption } from '../lib/useCaption'
+import { useLiveState } from '../lib/useLiveState'
 
 type PreviewView = 'camera' | 'landmarks'
 
@@ -168,11 +173,34 @@ function CameraFeed({ showLandmarks }: { showLandmarks: boolean }) {
 export function SignToText() {
   const [view, setView] = useState<PreviewView>('camera')
   const { caption, clearCaption } = useCaption()
+  const { state: live, running: liveRunning, error: liveError } =
+    useLiveState()
+  const [controlBusy, setControlBusy] = useState<string | null>(null)
+  const [controlError, setControlError] = useState<string | null>(null)
+
+  // Backend sentence takes priority; local caption stays as a fallback so
+  // Speak/Clear keep working if something else pushes captions later.
+  const liveSentence = liveRunning ? (live?.sentence ?? '') : ''
+  const shownText = liveSentence || caption
+
+  async function runControl(label: string, action: () => Promise<unknown>) {
+    setControlBusy(label)
+    setControlError(null)
+    try {
+      await action()
+    } catch (cause) {
+      setControlError(
+        cause instanceof Error ? cause.message : `${label} failed`,
+      )
+    } finally {
+      setControlBusy(null)
+    }
+  }
 
   function handleSpeak() {
-    if (!caption || typeof window.speechSynthesis === 'undefined') return
+    if (!shownText || typeof window.speechSynthesis === 'undefined') return
     window.speechSynthesis.cancel()
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(caption))
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(shownText))
   }
 
   function handleClear() {
@@ -230,9 +258,16 @@ export function SignToText() {
             aria-live="polite"
             className="mt-4 flex min-h-[64px] flex-1 items-center overflow-hidden"
           >
-            {caption ? (
+            {shownText ? (
               <p className="break-words text-[clamp(3rem,10vh,5.5rem)] font-extrabold leading-[0.95] tracking-tight text-navy">
-                {caption}
+                {shownText}
+              </p>
+            ) : !liveRunning ? (
+              <p className="text-[22px] font-medium text-muted">
+                Live app not running
+                {liveError
+                  ? ' — backend unreachable.'
+                  : ' — press Start below.'}
               </p>
             ) : (
               <p className="text-[22px] font-medium text-muted">
@@ -243,10 +278,161 @@ export function SignToText() {
 
           <div className="mt-4 shrink-0 border-t border-line" />
 
+          {/* Live backend status, details and controls */}
+          <div className="mt-4 shrink-0" aria-live="polite">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <span
+                aria-hidden="true"
+                className={`inline-block h-2.5 w-2.5 rounded-full ${
+                  liveRunning ? 'bg-ready' : 'bg-[#d64545]'
+                }`}
+              />
+              {liveError ? (
+                <span className="font-medium text-navy">
+                  Live app not running · backend unreachable
+                </span>
+              ) : !liveRunning ? (
+                <span className="font-medium text-navy">
+                  Live app not running
+                </span>
+              ) : (
+                <span className="font-medium text-navy">
+                  Live · {live?.status} · {live?.fps.toFixed(1)} fps · voice{' '}
+                  {live?.voice_on ? 'on' : 'off'}
+                </span>
+              )}
+            </div>
+
+            {liveError && (
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                {liveError} Is the API running at {LIVE_API_BASE}?
+              </p>
+            )}
+
+            {liveRunning && live && (
+              <div className="mt-3 space-y-2">
+                <p className="text-sm text-navy">
+                  Latest:{' '}
+                  <span className="font-semibold">
+                    {live.latest_word || '—'}
+                  </span>{' '}
+                  <span className="text-muted">
+                    ({live.latest_confidence.toFixed(2)})
+                  </span>
+                </p>
+
+                {live.top3.length > 0 && (
+                  <div className="space-y-1">
+                    {live.top3.map(([word, prob]) => (
+                      <div
+                        key={word}
+                        className="flex items-center gap-2 text-xs"
+                      >
+                        <span className="w-20 shrink-0 truncate font-medium text-navy">
+                          {word}
+                        </span>
+                        <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-[#edf1f0]">
+                          <div
+                            className="h-2 rounded-full bg-teal-dark"
+                            style={{
+                              width: `${Math.round(prob * 100)}%`,
+                            }}
+                          />
+                        </div>
+                        <span className="w-9 shrink-0 text-right text-muted">
+                          {prob.toFixed(2)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {live.history.length > 0 && (
+                  <ul className="max-h-24 space-y-0.5 overflow-y-auto text-sm text-muted">
+                    {[...live.history].reverse().map((line, index) => (
+                      <li
+                        key={`${live.history.length - index}-${line}`}
+                        className="truncate"
+                      >
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={liveRunning || controlBusy !== null}
+                onClick={() => void runControl('start', startLiveApp)}
+                className="inline-flex items-center gap-2 rounded-xl bg-teal-dark px-4 py-2.5 text-[15px] font-medium text-white transition-colors hover:bg-teal disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {controlBusy === 'start' ? (
+                  <Loader2
+                    className="h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Play className="h-4 w-4" aria-hidden="true" />
+                )}
+                Start
+              </button>
+              <button
+                type="button"
+                disabled={!liveRunning || controlBusy !== null}
+                onClick={() => void runControl('stop', stopLiveApp)}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#f1f3f4] px-4 py-2.5 text-[15px] font-medium text-navy transition-colors hover:bg-[#e7eaeb] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {controlBusy === 'stop' ? (
+                  <Loader2
+                    className="h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Square className="h-4 w-4" aria-hidden="true" />
+                )}
+                Stop
+              </button>
+              <button
+                type="button"
+                disabled={controlBusy !== null}
+                onClick={() =>
+                  void runControl('voice', () =>
+                    setVoice(!(live?.voice_on ?? false)),
+                  )
+                }
+                aria-pressed={live?.voice_on ?? false}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#f1f3f4] px-4 py-2.5 text-[15px] font-medium text-navy transition-colors hover:bg-[#e7eaeb] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {controlBusy === 'voice' ? (
+                  <Loader2
+                    className="h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : live?.voice_on ? (
+                  <Volume2 className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-4 w-4" aria-hidden="true" />
+                )}
+                Voice {live?.voice_on ? 'on' : 'off'}
+              </button>
+            </div>
+
+            {controlError && (
+              <p className="mt-2 text-xs leading-relaxed text-[#b3261e]">
+                {controlError}
+              </p>
+            )}
+          </div>
+
+          <div className="mt-4 shrink-0 border-t border-line" />
+
           <button
             type="button"
             onClick={handleSpeak}
-            disabled={!caption}
+            disabled={!shownText}
             className="mt-4 inline-flex h-[60px] shrink-0 items-center justify-center gap-3 rounded-xl bg-teal-dark text-[20px] font-medium text-white transition-colors hover:bg-teal disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Volume2 className="h-5 w-5" aria-hidden="true" />
